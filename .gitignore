@@ -17,5 +17,7 @@
 *.pdf
 *.docx
 *.xlsx
+*.csv
+*.mat
 
 __pycache__
