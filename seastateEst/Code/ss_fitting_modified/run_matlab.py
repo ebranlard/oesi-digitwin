@@ -91,7 +91,7 @@ def recreate_matlab_plot(iteration_index=1):
     )
 
     # Add styling details matching the figure
-    plt.title(f"${title_text}$", fontsize=14)
+    plt.title(f"Causal IRF ${title_text}$", fontsize=14)
     plt.xlabel("Time [s]")
     plt.ylabel(ylabel)
     plt.xlim(0, 40)  # Bound to 40 seconds
@@ -121,7 +121,7 @@ options_rad = {
 
 
 ## Inputs for SSexc
-tc = 12
+tc = 8
 
 options_exc = {
     "FileName": r"C:\Jonah\Uni\PhD\OESI\seastateEst\Code\ss_fitting_modified\HydroData\marin_semi", # Wamit Files name and Location
@@ -137,7 +137,7 @@ options_exc = {
     "WaveDir": 0.0,                             # Incident wave propagation heading direction (degrees) [unused when WaveMod=0]
     "OutFileName": "marin_semi"                 # Output file name
 }
-base_n = [20, 20, 20, 20, 20, 20] # Order of the fit for each DoF
+base_n = [10, 15, 7, 12, 6, 15] # Order of the fit for each DoF
 manual_order_SSexc = RedOrder_SSexc(base_n, options_exc) # Order of the fit filtered as needed for input of the MATLAB function
 
 eng = startMatlabEngine()
@@ -145,7 +145,7 @@ eng.SS_Fitting_Wave_Excitation(options_exc,tc,manual_order_SSexc,nargout=0) # na
 stopMatlabEngine(eng)
 
 # Plot the results from the MATLAB function using the saved .mat file
-recreate_matlab_plot(iteration_index=3)
+recreate_matlab_plot(iteration_index=5)
 
 ### --- Running as a loop
 # source_file_dir = r"C:\Jonah\Uni\PhD\OESI\Code\ss_fitting_modified\HydroData"

@@ -33,8 +33,8 @@ False            Echo           - Echo the input file data (flag)
         TRUE     WaveNDAmp      - Flag for normally distributed amplitudes                            (flag)    [only used when WaveMod=2, 3, or 4] 
        "none"    WvKinFile      - Root name of externally generated wave data file(s)        (quoted string)    [used only when WaveMod=5 or 6] 
 ---------------------- 2ND-ORDER WAVES ----------------------------------------- [unused with WaveMod=0 or 6] 
-        True     WvDiffQTF      - Full difference-frequency 2nd-order wave kinematics (flag) 
-        True     WvSumQTF       - Full summation-frequency  2nd-order wave kinematics (flag) 
+        False     WvDiffQTF      - Full difference-frequency 2nd-order wave kinematics (flag) 
+        False     WvSumQTF       - Full summation-frequency  2nd-order wave kinematics (flag) 
            0     WvLowCOffD     - Low  frequency cutoff used in the difference-frequencies (rad/s) [Only used with a difference-frequency method] 
       0.737863   WvHiCOffD      - High frequency cutoff used in the difference-frequencies (rad/s) [Only used with a difference-frequency method] 
       0.314159   WvLowCOffS     - Low  frequency cutoff used in the summation-frequencies  (rad/s) [Only used with a summation-frequency  method] 

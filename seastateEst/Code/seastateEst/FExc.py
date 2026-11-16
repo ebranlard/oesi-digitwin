@@ -112,60 +112,60 @@ def IFFT_Exctn(K_exc, omega_wamit, eta_omega, omega_fft, dt):
 
 ### --- Testing the code
 
-# filepath_WAMIT = r'C:\Jonah\Uni\PhD\OESI\seastateEst\OpenFAST_cases\IEA-15_PlatformOnly_v5.0\HydroData\marin_semi.3'
-# K_exc, omega_Kernel = ExctnKrnl(filepath_WAMIT)
+    # filepath_WAMIT = r'C:\Jonah\Uni\PhD\OESI\seastateEst\OpenFAST_cases\IEA-15_PlatformOnly_v5.0\HydroData\marin_semi.3'
+    # K_exc, omega_Kernel = ExctnKrnl(filepath_WAMIT)
 
-# # --- Load measurements from OpenFAST
-# filepath_OF = r'C:\Jonah\Uni\PhD\OESI\seastateEst\OpenFAST_cases\IEA-15_PlatformOnly_v5.0'
-# dfOut = FASTOutputFile(os.path.join(filepath_OF, 'main.out')).toDataFrame()
+    # # --- Load measurements from OpenFAST
+    # filepath_OF = r'C:\Jonah\Uni\PhD\OESI\seastateEst\OpenFAST_cases\IEA-15_PlatformOnly_v5.0'
+    # dfOut = FASTOutputFile(os.path.join(filepath_OF, 'main.out')).toDataFrame()
 
-# # Load your time series from the OpenFAST .out file
-# eta_t = dfOut['Wave1Elev_[m]'].to_numpy()  # Wave elevation time series
-# time = dfOut['Time_[s]'].to_numpy()
+    # # Load your time series from the OpenFAST .out file
+    # eta_t = dfOut['Wave1Elev_[m]'].to_numpy()  # Wave elevation time series
+    # time = dfOut['Time_[s]'].to_numpy()
 
-# eta_omega, omega_fft = complex_WaveElev(eta_t, time)
+    # eta_omega, omega_fft = complex_WaveElev(eta_t, time)
 
-# # Compute dt and run the frequency-domain multiplication + IFFT
-# dt = time[1] - time[0]
+    # # Compute dt and run the frequency-domain multiplication + IFFT
+    # dt = time[1] - time[0]
 
-# F_exc_t = IFFT_Exctn(K_exc, omega_Kernel, eta_omega, omega_fft, dt)
+    # F_exc_t = IFFT_Exctn(K_exc, omega_Kernel, eta_omega, omega_fft, dt)
 
-# F_heave_OF = dfOut['B1WvsF1zi_[N]'].to_numpy()
-# diff_heave = F_exc_t[:, 2] - F_heave_OF
-# plt.figure()
-# plt.plot(time, diff_heave)
-# plt.ylim([-0.3e6, 0.3e6])
-# ### --- Plots
+    # F_heave_OF = dfOut['B1WvsF1zi_[N]'].to_numpy()
+    # diff_heave = F_exc_t[:, 2] - F_heave_OF
+    # plt.figure()
+    # plt.plot(time, diff_heave)
+    # plt.ylim([-0.3e6, 0.3e6])
+    # ### --- Plots
 
-# # Define channel names, labels, and DOF indices for all 6 DOFs
-# dof_configs = [
-#     ("B1WvsF1xi_[N]",   0, "Surge Force [N]"),
-#     ("B1WvsM1xi_[N-m]", 3, "Roll Moment [N·m]"),
-#     ("B1WvsF1yi_[N]",   1, "Sway Force [N]"),
-#     ("B1WvsM1yi_[N-m]", 4, "Pitch Moment [N·m]"),
-#     ("B1WvsF1zi_[N]",   2, "Heave Force [N]"),
-#     ("B1WvsM1zi_[N-m]", 5, "Yaw Moment [N·m]"),
-# ]
+    # # Define channel names, labels, and DOF indices for all 6 DOFs
+    # dof_configs = [
+    #     ("B1WvsF1xi_[N]",   0, "Surge Force [N]"),
+    #     ("B1WvsM1xi_[N-m]", 3, "Roll Moment [N·m]"),
+    #     ("B1WvsF1yi_[N]",   1, "Sway Force [N]"),
+    #     ("B1WvsM1yi_[N-m]", 4, "Pitch Moment [N·m]"),
+    #     ("B1WvsF1zi_[N]",   2, "Heave Force [N]"),
+    #     ("B1WvsM1zi_[N-m]", 5, "Yaw Moment [N·m]"),
+    # ]
 
-# fig, axes = plt.subplots(3, 2, figsize=(16, 9), sharex=True)
-# axes = axes.flatten()
+    # fig, axes = plt.subplots(3, 2, figsize=(16, 9), sharex=True)
+    # axes = axes.flatten()
 
-# for ax, (ch_name, dof_idx, ylabel) in zip(axes, dof_configs):
-#     if ch_name in dfOut.columns:
-#         ax.plot(time, dfOut[ch_name], label=f"OpenFAST ({ch_name.split('_')[0]})", linewidth=1.5)
-#     else:
-#         print(f"Warning: {ch_name} not found in dfOut. Available wave channels: {[c for c in dfOut.columns if 'Wvs' in c]}")
-        
-#     ax.plot(time, F_exc_t[:, dof_idx], "--", label="Python F_exc", linewidth=1.2)
-#     ax.set_ylabel(ylabel)
-#     ax.legend(loc="upper right")
-#     ax.grid(True)
+    # for ax, (ch_name, dof_idx, ylabel) in zip(axes, dof_configs):
+    #     if ch_name in dfOut.columns:
+    #         ax.plot(time, dfOut[ch_name], label=f"OpenFAST ({ch_name.split('_')[0]})", linewidth=1.5)
+    #     else:
+    #         print(f"Warning: {ch_name} not found in dfOut. Available wave channels: {[c for c in dfOut.columns if 'Wvs' in c]}")
+            
+    #     ax.plot(time, F_exc_t[:, dof_idx], "--", label="Python F_exc", linewidth=1.2)
+    #     ax.set_ylabel(ylabel)
+    #     ax.legend(loc="upper right")
+    #     ax.grid(True)
 
-# axes[4].set_xlabel("Time [s]")
-# axes[5].set_xlabel("Time [s]")
+    # axes[4].set_xlabel("Time [s]")
+    # axes[5].set_xlabel("Time [s]")
 
-# plt.tight_layout()
-# plt.show()
+    # plt.tight_layout()
+    # plt.show()
 
 # plt.figure()
 # plt.plot(frequencies,eta_omega)

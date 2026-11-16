@@ -135,7 +135,7 @@ lock = 'ss'
 
 ### --- Define the list of case suffixes to run
 ### Option 1: Create list of cases manually
-cases = ["10_15_7_12_6_15",] # 15_15_10_15_10_15 is the 99% fit
+cases = ["tc8",] # 15_15_10_15_10_15 is the 99% fit
 
 ### Option 2: Create list of cases automatically based on what is in the folder
 # search_path = os.path.join(base_path, "HydroData", "*.ssexctn")
