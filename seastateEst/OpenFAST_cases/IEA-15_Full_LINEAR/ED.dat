@@ -17,11 +17,11 @@ False         TwFADOF2    - Second fore-aft tower bending-mode DOF (flag)
 False         TwSSDOF1    - First side-to-side tower bending-mode DOF (flag)
 False         TwSSDOF2    - Second side-to-side tower bending-mode DOF (flag)
 True          PtfmSgDOF   - Platform horizontal surge translation DOF (flag)
-True          PtfmSwDOF   - Platform horizontal sway translation DOF (flag)
+False          PtfmSwDOF   - Platform horizontal sway translation DOF (flag)
 True          PtfmHvDOF   - Platform vertical heave translation DOF (flag)
-True          PtfmRDOF    - Platform roll tilt rotation DOF (flag)
+False          PtfmRDOF    - Platform roll tilt rotation DOF (flag)
 True          PtfmPDOF    - Platform pitch tilt rotation DOF (flag)
-True          PtfmYDOF    - Platform yaw rotation DOF (flag)
+False          PtfmYDOF    - Platform yaw rotation DOF (flag)
 ---------------------- INITIAL CONDITIONS --------------------------------------
           0   OoPDefl     - Initial out-of-plane blade-tip displacement (meters)
           0   IPDefl      - Initial in-plane blade-tip deflection (meters)
@@ -132,18 +132,22 @@ True          TabDelim    - Use tab delimiters in text tabular output file? (fla
           3   NBlGages    - Number of blade nodes that have strain gages for output [0 to 9] (-)
           5,          9,         13    BldGagNd    - List of blade nodes that have strain gages [1 to BldNodes] (-) [unused if NBlGages=0] BldGagNd    - List of blade nodes that have strain gages [1 to BldNodes] (-) [unused if NBlGages=0] BldGagNd    - List of blade nodes that have strain gages [1 to BldNodes] (-) [unused if NBlGages=0]
                    OutList             - The next line(s) contains a list of output parameters.  See OutListParameters.xlsx for a listing of available output channels, (-)                 
-"PtfmTDxi"
-PtfmTDyi
-PtfmTDzi
+PtfmSurge
+PtfmSway
+PtfmHeave
+PtfmRoll
+PtfmPitch
+PtfmYaw
 PtfmTVxi
 PtfmTVyi
 PtfmTVzi
+PtfmRVxi
+PtfmRVyi
+PtfmRVzi
+
 PtfmTAxi
 PtfmTAyi
 PtfmTAzi
-PtfmTAgxi
-PtfmTAgyi
-PtfmTAgzi
 PtfmRAxi
 PtfmRAyi
 PtfmRAzi

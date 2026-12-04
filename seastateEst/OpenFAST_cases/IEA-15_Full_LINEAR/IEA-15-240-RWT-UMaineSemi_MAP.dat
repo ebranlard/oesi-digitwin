@@ -4,9 +4,9 @@ LineType     Diam     MassDenInAir    EA        CB   CIntDamp  Ca   Cdn  Cdt
 main        0.333     685.00      3.27E+09     1.0    0        0    0    0
 ---------------------- NODE PROPERTIES ---------------------------------------
 Node Type       X        Y        Z      M     B     FX    FY    FZ
-(-)  (-)       (m)      (m)      (m)    (kg)  (mˆ3)  (N)   (N)   (N)
-1   fix     -837.800     0.0     depth    0    0      0     0     0
-2   Vessel   -58.000     0.0   -14.000    0    0      0     0     0
+(-)  (-)       (m)      (m)      (m)    (kg)  (m^3)  (N)   (N)   (N)
+1   fix     -837.800     0.0     depth    0    0      #     #     #
+2   Vessel   -58.000     0.0   -14.000    0    0      #     #     #
 ---------------------- LINE PROPERTIES ---------------------------------------
 Line   LineType  UnstrLen    NodeAnch  NodeFair  Flags
 (-)      (-)       (m)         (-)       (-)       (-)
@@ -14,6 +14,5 @@ Line   LineType  UnstrLen    NodeAnch  NodeFair  Flags
 ---------------------- SOLVER OPTIONS-----------------------------------------
 Option
 (-)
-help
 outer_tol 1e-5
 repeat 120 240

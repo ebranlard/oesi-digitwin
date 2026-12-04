@@ -121,13 +121,14 @@ options_rad = {
 
 
 ## Inputs for SSexc
-tc = 8
+tc = 12
 
 options_exc = {
     "FileName": r"C:\Jonah\Uni\PhD\OESI\seastateEst\Code\ss_fitting_modified\HydroData\marin_semi", # Wamit Files name and Location
+    # "FileName": r"C:\Jonah\Uni\PhD\OESI\seastateEst\OpenFAST_cases\Parametric_study\5MW_OC3HywindSpar\HydroData\Spar", # Wamit Files name and Location
     "DoF": matlab.double([1, 1, 1, 1, 1, 1]),   # Degree of Freedom enabled
-    "WaveTMax": 4600,                           # Analysis time for incident wave calculations (sec) [unused when WaveMod=0] [determines WaveDOmega=2Pi/WaveTMax in the IFFT]
-    "dT": 0.2,                                  # Time step (should match FAST)
+    "WaveTMax": 850,                           # Analysis time for incident wave calculations (sec) [unused when WaveMod=0] [determines WaveDOmega=2Pi/WaveTMax in the IFFT]
+    "dT": 0.1,                                  # Time step (should match FAST)
     "Fit": 0.99,                                # Fit required for the parametric model (max. recomended 0.99)
     "ppmf": 1,                                  # Plot the parametric model fit (0 or 1)
     "fmt": 1,                                   # Manual (1) or Automatic(0) order reduction (Only if method=4)
@@ -136,8 +137,9 @@ options_exc = {
     "Grav": 9.80665,                            # Gravitational acceleration (m/s^2)
     "WaveDir": 0.0,                             # Incident wave propagation heading direction (degrees) [unused when WaveMod=0]
     "OutFileName": "marin_semi"                 # Output file name
+    # "OutFileName": "Spar"                 # Output file name
 }
-base_n = [10, 15, 7, 12, 6, 15] # Order of the fit for each DoF
+base_n = [10, 15, 7, 7, 8, 15] # Order of the fit for each DoF
 manual_order_SSexc = RedOrder_SSexc(base_n, options_exc) # Order of the fit filtered as needed for input of the MATLAB function
 
 eng = startMatlabEngine()
