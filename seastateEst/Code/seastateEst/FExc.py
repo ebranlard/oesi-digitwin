@@ -35,6 +35,10 @@ def ExctnKrnl(filepath, WtrDens=1025, g=9.80665, beta=0, WAMITULEN=1):
           g: Gravitational acceleration (m/s^2)
           beta: Wave heading angle (deg)
           WAMITULEN: Characteristic body length scale used to redimensionalize WAMIT output (meters)
+    
+    OUTPUTS:
+          K_exc: Complex excitation FRF K(omega), shape: (Nfreq, 6)
+          omega_Krnl: Angular frequencies associated with K_exc
     '''
 
     # Open the WAMIT .3 file
@@ -76,6 +80,9 @@ def ExctnKrnl_interp(omega_target, omega_wamit, K_wamit, zero_dc=False):
         omega_wamit:  1D sorted array of WAMIT frequencies >= 0 [rad/s]
         K_wamit:      2D complex array of shape (len(omega_wamit), n_dof)
         zero_dc:      If True, forces K(omega < omega_min) = 0; otherwise holds lowest value
+    
+    OUTPUTS:
+        K_interp:     K_exc(omega) interpolated onto the target frequency grid (omega_target)
     """
     n_freq = len(omega_target)
     n_dof = K_wamit.shape[1]
@@ -112,27 +119,9 @@ def IFFT_Exctn(K_exc, omega_wamit, eta_omega, omega_fft, dt):
           omega_fft: Two-sided FFT frequencies [rad/s], shape (N_time,)
           dt: Time step [s]
 
-    RETURNS:
+    OUTPUTS:
           F_exc_t: Time-domain wave excitation forces/moments, shape (N_time, 6)
     """
-    # N_time = len(omega_fft) #TODO delete all of this until Interpolated K_exc
-    # K_interp = np.zeros((N_time, 6), dtype=complex)
-
-    # # Identify positive (including 0 Hz) and negative frequency indices
-    # pos_mask = omega_fft >= 0
-    # neg_mask = omega_fft < 0
-
-    # for dof in range(6):
-    #     # 1. Interpolate Real and Imaginary parts onto positive FFT frequencies
-    #     # left=0.0, right=0.0 sets forces to zero outside WAMIT's frequency range
-    #     re_pos = np.interp(omega_fft[pos_mask], omega_wamit, K_exc[:, dof].real, left=0.0, right=0.0)
-    #     im_pos = np.interp(omega_fft[pos_mask], omega_wamit, K_exc[:, dof].imag, left=0.0, right=0.0)
-    #     K_interp[pos_mask, dof] = re_pos + 1j * im_pos
-
-    #     # 2. Enforce Hermitian symmetry for negative frequencies: K(-w) = conj(K(+w))
-    #     re_neg = np.interp(-omega_fft[neg_mask], omega_wamit, K_exc[:, dof].real, left=0.0, right=0.0)
-    #     im_neg = np.interp(-omega_fft[neg_mask], omega_wamit, K_exc[:, dof].imag, left=0.0, right=0.0)
-    #     K_interp[neg_mask, dof] = re_neg - 1j * im_neg  # Note the minus sign for conjugate
 
     # Interpolated K_exc
     K_interp = ExctnKrnl_interp(omega_fft, omega_wamit, K_exc)
@@ -155,7 +144,7 @@ def IFFT_WaveElev(F_exc_omega, K_exc_interp, omega_fft):
               K_exc_interp: Two-sided complex excitation FRF, shape (N_time, 6) or (N_time,)
               omega_fft: Two-sided FFT frequencies [rad/s], shape (N_time,)
     
-    RETURNS:
+    OUTPUTS:
               eta_t: Reconstructed wave elevation time series [m], shape (N_time,)
               eta_omega_est: Estimated two-sided complex wave spectrum, shape (N_time,)
               time: Reconstructed time vector [s], shape (N_time,)

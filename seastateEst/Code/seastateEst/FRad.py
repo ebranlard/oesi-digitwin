@@ -56,11 +56,6 @@ def RdtnKrnl(filepath):
     # Keep only rows with a numeric time-step index
     df = df[pd.to_numeric(df['n'], errors='coerce').notna()]
 
-    # Extract NumPy arrays
-    # n = df['n'].to_numpy(dtype=int)
-    # t = df['t'].to_numpy(dtype=float)
-    # K = df.iloc[:, 2:].to_numpy(dtype=float)
-
     return df
 
 def K_from_df(K_df, k):
@@ -142,106 +137,20 @@ def Conv_Rdtn(K_df, qdot_history, RdtnTMax):
 
 ########## -------- ########### Getting K_rad directly from WAMIT
 
-# def RdtnKrnl_WAMIT(filepath, WtrDens=1025, WAMITULEN=1):
-#     """
-#     Reads a WAMIT .1 file and returns the dimensional radiation
-#     damping matrix B(omega).
-
-#     INPUTS:
-#         filepath:       WAMIT .1 file
-#         WtrDens:        Water density [kg/m^3]
-#         WAMITULEN:      Characteristic length [m]
-
-#     RETURNS:
-#         B_wamit:        Radiation damping matrices (N_freq, 6, 6)
-#         omega_wamit:    Angular frequencies [rad/s]
-#     """
-
-#     # Read WAMIT .1 file
-#     df = pd.read_csv(
-#         filepath,
-#         sep=r'\s+',
-#         names=['per', 'i', 'j', 'A', 'B'],
-#         comment='#'
-#     )
-
-#     # Ensure numerical data
-#     df = df.apply(pd.to_numeric, errors='coerce').dropna()
-
-#     # Keep only positive periods (finite positive frequencies)
-#     df = df[df['per'] > 0].copy()
-
-#     # Convert periods to angular frequencies
-#     df['omega'] = 2 * np.pi / df['per']
-
-#     # Sort by frequency
-#     df = df.sort_values('omega')
-
-#     # Dimensionalize B according to WAMIT conventions
-#     # k = 3: translational-translational
-#     # k = 4: translational-rotational or rotational-translational
-#     # k = 5: rotational-rotational
-
-#     L = WAMITULEN
-
-#     # Pivot the damping coefficients into 6x6 matrices
-#     pivoted = df.pivot_table(
-#         index='omega',
-#         columns=['i', 'j'],
-#         values='B'
-#     ).sort_index()
-
-#     omega_wamit = pivoted.index.to_numpy(dtype=float)
-
-#     # Construct A and B array: (N_freq, 6, 6)
-#     A_wamit = np.zeros((len(omega_wamit), 6, 6))
-#     B_wamit = np.zeros((len(omega_wamit), 6, 6))
-    
-#     for i in range(1, 7):
-#         for j in range(1, 7):
-
-#             # Skip DOF combinations not present in the WAMIT file
-#             if (i, j) not in pivoted.columns:
-#                 continue
-
-#             B_bar = pivoted[(i, j, 'B')].to_numpy(dtype=float)
-#             B_bar = pivoted[(i, j)].to_numpy(dtype=float)
-
-#             if i <= 3 and j <= 3:
-#                 k = 3
-#             elif i > 3 and j > 3:
-#                 k = 5
-#             else:
-#                 k = 4
-
-#             B_wamit[:, i-1, j-1] = (
-#                 WtrDens * L**k * omega_wamit * B_bar
-#             )
-
-#     return B_wamit, omega_wamit
-
-
 def RdtnKrnl_WAMIT(filepath, WtrDens=1025, WAMITULEN=1):
     """
-    Reads a WAMIT .1 file and returns dimensional added mass A(omega) and radiation damping B(omega)
+    Reads a WAMIT .1 file and returns dimensional added mass A(omega), radiation damping B(omega) and radiation complex kernel K_rad(omega)
 
     INPUTS:
         filepath:       WAMIT .1 file
         WtrDens:        Water density [kg/m^3]
         WAMITULEN:      Characteristic length [m]
 
-    RETURNS:
+    OUTPUTS:
         A_wamit:        Added mass matrices, shape (N_freq, 6, 6)
         B_wamit:        Radiation damping matrices, shape (N_freq, 6, 6)
         omega_wamit:    Angular frequencies [rad/s]
-
-    WAMIT nondimensionalization:
-        A_ij = rho * L^k * A_bar_ij
-        B_ij = rho * L^k * omega * B_bar_ij
-
-        k = 3: translational-translational
-        k = 4: translational-rotational or vice versa
-        k = 5: rotational-rotational
+        K_rad_omega:    Complex radiation kernel, shape (N_freq, 6, 6)
     """
 
     # --------------------------------------------------
@@ -316,6 +225,15 @@ def RdtnKrnl_WAMIT(filepath, WtrDens=1025, WAMITULEN=1):
     # --------------------------------------------------
     # 6. Dimensionalize A(omega) and B(omega)
     # --------------------------------------------------
+    """
+    WAMIT nondimensionalization:
+    A_ij = rho * L^k * A_bar_ij
+    B_ij = rho * L^k * omega * B_bar_ij
+
+    k = 3: translational-translational
+    k = 4: translational-rotational or vice versa
+    k = 5: rotational-rotational
+    """
 
     for i in range(1, 7):
         for j in range(1, 7):
@@ -328,8 +246,7 @@ def RdtnKrnl_WAMIT(filepath, WtrDens=1025, WAMITULEN=1):
             else:
                 k = 4
 
-            # Check whether this DOF combination exists
-            # in the WAMIT file
+            # Check whether this DOF combination exists in the WAMIT file
             if (i, j) not in A_pivot.columns:
                 continue
 
@@ -346,7 +263,14 @@ def RdtnKrnl_WAMIT(filepath, WtrDens=1025, WAMITULEN=1):
             B_wamit[:, i-1, j-1] = (
                 rho * L**k * omega_wamit * B_bar
             )
-    return A_wamit, B_wamit, omega_wamit
+
+    # Compute the complex radiation kernel
+    K_rad_omega = (
+        B_wamit
+        + 1j * omega_wamit[:, None, None]
+        * (A_wamit - A_inf[None, :, :])
+    )
+    return A_wamit, B_wamit, omega_wamit, K_rad_omega
 
 def compute_K_rad_t(omega_wamit, B_wamit, dt=0.05, T_total=60.0):
     """
@@ -400,26 +324,28 @@ filepath_HDsum = r'C:\Jonah\Uni\PhD\OESI\seastateEst\OpenFAST_cases\IEA-15_Full_
 # filepath_HDsum = r'C:\Jonah\Uni\PhD\OESI\seastateEst\OpenFAST_cases\IEA-15_PlatformOnly\main.HD.sum'
 df = RdtnKrnl(filepath_HDsum)
 K = K_from_df(df, 1)
+t_OF = df['t'].to_numpy(dtype=float)
+K = df['K(3,3)'].to_numpy(dtype=float)
 
-### Plot K_rad(t) from OF
-t = df['t'].to_numpy(dtype=float)
-K = df['K(1,1)'].to_numpy(dtype=float)
+# ### Plot K_rad(t) from OF
 
-plt.figure(figsize=(10, 5))
-plt.plot(t, K)
-plt.xlabel('Time [s]')
-plt.ylabel(r'$K_{11}$ [kg/s$^2$]')
-plt.grid()
-plt.tight_layout()
-plt.show()
+# plt.figure(figsize=(10, 5))
+# plt.plot(t_OF, K)
+# plt.xlabel('Time [s]')
+# plt.ylabel(r'$K_{11}$ [kg/s$^2$]')
+# plt.title('Radiation impulse response function from OpenFAST')
+# plt.grid()
+# plt.tight_layout()
+# plt.show()
 
 ### Getting K_rad directly from WAMIT
 filepath_WAMIT1 = r'C:\Jonah\Uni\PhD\OESI\seastateEst\OpenFAST_cases\IEA-15_Full_OpenFASTv5.0\HydroData\IEA-15-240-RWT-UMaineSemi.1'
+# filepath_WAMIT1 = r'C:\Jonah\Uni\PhD\OESI\seastateEst\OpenFAST_cases\Parametric_study\5MW_OC3HywindSpar\HydroData\Spar.1'
 
 A_inf = Ainf(filepath_WAMIT1, WtrDens=1025)
 
 # Read WAMIT radiation damping
-A_wamit, B_wamit, omega_wamit = RdtnKrnl_WAMIT(
+A_wamit, B_wamit, omega_wamit, K_rad_omega = RdtnKrnl_WAMIT(
     filepath_WAMIT1,
     WtrDens=1025,
     WAMITULEN=1
@@ -433,19 +359,14 @@ K_rad_t, t = compute_K_rad_t(
     T_total=60
 )
 
-# Compute complex radiation kernel in frequency domain
-K_rad_omega = (
-    B_wamit
-    + 1j * omega_wamit[:, None, None]
-    * (A_wamit - A_inf[None, :, :])
-)
-
-# Plot K_rad(1,1) from WAMIT
+# Plot K_rad(1,1) from WAMIT and K_rad from OF
 plt.figure(figsize=(10, 5))
-plt.plot(t, K_rad_t[:, 0, 0])
+plt.plot(t, K_rad_t[:, 2, 2], label='K WAMIT')
+plt.plot(t_OF, K, label='K OF')
 plt.xlabel('Time [s]')
 plt.ylabel(r'$K_{rad,11}$')
-plt.title('Radiation impulse response function from WAMIT')
+plt.title('Radiation impulse response function (heave) from WAMIT and OF')
+plt.legend()
 plt.grid()
 plt.tight_layout()
 plt.show()
