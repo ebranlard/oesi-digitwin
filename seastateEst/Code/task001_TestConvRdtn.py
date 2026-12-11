@@ -5,6 +5,7 @@ notebook_setup.enable_autoreload()
 # General packages
 import numpy as np
 import matplotlib.pyplot as plt
+import os
 
 # OpenFAST toolbox
 from openfast_toolbox.io import FASTOutputFile # type: ignore
@@ -54,37 +55,65 @@ F_rdtn_txt = F_rdtn_txt.T # Match the shape
 # print('Fmem at current time tn:\n', Fmem)
 
 
-#### --- Extract all time steps and setup storage
+### --- Extract all time steps and setup storage
 N_steps = len(time)
 dt = time[1] - time[0]  # Assuming a constant time step
 Fmem_history = np.zeros((6, N_steps))
 Frad_history = np.zeros((6, N_steps))
 F_added_mass = np.zeros((6, N_steps))
 
-print("Running convolution validation loop...")
-
 # --- Loop through time steps to simulate the growing history matrix
-for n in range(N_steps):
-    # 1. Slice the velocity history up to the current time step (1 to n+1 steps)
-    # This matrix shape starts at (6, 1) and grows to (6, n+1)
-    current_velocity_slice = velocity_history[:, :n+1]
+# for n in range(N_steps):
+#     # 1. Slice the velocity history up to the current time step (1 to n+1 steps)
+#     # This matrix shape starts at (6, 1) and grows to (6, n+1)
+#     current_velocity_slice = velocity_history[:, :n+1]
     
-    # 2. Compute Fmem using only the historical data available up to step n
-    Fmem_at_tn = FRad.Conv_Rdtn(dfHDsum, current_velocity_slice, RdtnTMax=60)
+#     # 2. Compute Fmem using only the historical data available up to step n
+#     Fmem_at_tn = FRad.Conv_Rdtn(dfHDsum, current_velocity_slice, RdtnTMax=60)
     
-    # 3. Store the result (assuming Conv_Rdtn returns a 6-element vector or array)
-    Fmem_history[:, n] = Fmem_at_tn.squeeze()
+#     # 3. Store the result (assuming Conv_Rdtn returns a 6-element vector or array)
+#     Fmem_history[:, n] = Fmem_at_tn.squeeze()
 
-    # 4. Pull the instantaneous acceleration vector for this specific time step (Shape: (6,))
-    current_acc = accel_history[:, n]
+#     # 4. Pull the instantaneous acceleration vector for this specific time step (Shape: (6,))
+#     current_acc = accel_history[:, n]
     
-    # 5. Compute the inertial added mass term: -Ainf @ acceleration
-    F_added_mass[:, n] = -A_inf @ current_acc
+#     # 5. Compute the inertial added mass term: -Ainf @ acceleration
+#     F_added_mass[:, n] = -A_inf @ current_acc
 
 # 6. Total Radiation Force = Memory Force + Added Mass Force
 Frad_history = Fmem_history + F_added_mass
 
-print("Calculation complete. Plotting validation results...")
+### --- F_mem through FFT
+filepath_WAMIT1 = r'C:\Jonah\Uni\PhD\OESI\seastateEst\OpenFAST_cases\IEA-15_Full_OpenFASTv5.0\HydroData\IEA-15-240-RWT-UMaineSemi.1'
+A_wamit, B_wamit, omega_wamit, K_rad_omega = FRad.RdtnKrnl_WAMIT(
+    filepath_WAMIT1,
+    WtrDens=1025,
+    WAMITULEN=1
+)
+
+# Compute radiation kernel in the time domain
+K_rad_t, t = FRad.compute_K_rad_t(
+    omega_wamit,
+    B_wamit,
+    dt=0.025,
+    T_total=60
+)
+
+### This F_mem uses my WAMIT K_rad_omega and doesnt seem to work correctly for heave (factor 10)
+# F_mem_fft, _, _ = FRad.radiation_memory_fft(velocity_history.T, dt, omega_wamit, K_rad_omega)
+
+### This F_mem uses my WAMIT K_rad_t and doesnt seem to work correctly at all
+
+# F_mem_fft = FRad.radiation_memory_fft_time_kernel(
+#     velocity_history.T,
+#     K_rad_t,
+#     dt=0.025
+# )
+
+### This F_mem uses OF K and works great :)
+filepath_OF = r'C:\Jonah\Uni\PhD\OESI\seastateEst\OpenFAST_cases\IEA-15_PlatformOnly_v5.0'
+dfHDsum = FRad.RdtnKrnl(os.path.join(filepath_OF, 'main.HD.sum'))
+F_mem_fft = FRad.radiation_memory_fft_time_kernel(velocity_history.T, dfHDsum, RdtnTMax=None)
 
 # %%
 # --- Plots
@@ -112,14 +141,15 @@ for i in range(6):
     # axs[i].plot(time, openfast_loads[i], label=f'OpenFAST Frad ({openfast_labels[i]})', color='black', linewidth=2)
     # axs[i].plot(time, Frad_history[i, :], label=f'My Script (Frad {dof_names[i]})', color='crimson', linestyle='--')
     axs[i].plot(time, F_rdtn_txt[i,:], label=f'OpenFAST (Fmem)', color='black', linewidth=2)
-    axs[i].plot(time, Fmem_history[i, :], label=f'My Script (Fmem {dof_names[i]})', color='crimson', linestyle='--')
+    # axs[i].plot(time, Fmem_history[i, :], label=f'My Script (Fmem {dof_names[i]})', color='crimson', linestyle='--')
+    axs[i].plot(time, F_mem_fft[:, i], label=f'My Script FFT (Fmem {dof_names[i]})', color='blue')
     
     # Subplot styling
     axs[i].set_ylabel(f'Radiation Load {unit}')
     axs[i].set_title(f'{dof_names[i]} Radiation Verification')
     axs[i].legend(loc='upper right')
     axs[i].grid(True)
-    # axs[i].set_xlim([0, 10])
+    axs[i].set_xlim([800, 1000])
 
 # 3. Overall layout adjustments
 axs[5].set_xlabel('Time [s]')  # X-label only on the absolute bottom plot

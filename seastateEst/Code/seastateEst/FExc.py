@@ -161,6 +161,8 @@ def IFFT_WaveElev(F_exc_omega, K_exc_interp, omega_fft):
     K = np.atleast_2d(K_exc_interp.T).T
 
     # 2. Direct frequency-domain division: eta(w) = sum(conj(K) * F) / sum(|K|^2)
+    # This step takes care of multiple DOF in F and K while eta is one scalar value at each t
+    # It averages over all DOF: TODO this seems to be causing major issues because the signal is crap for yaw, sway and roll
     numerator = np.sum(np.conj(K) * F, axis=1)
     denominator = np.sum(np.abs(K)**2, axis=1)
 
@@ -168,6 +170,47 @@ def IFFT_WaveElev(F_exc_omega, K_exc_interp, omega_fft):
     eta_omega_est = np.where(denominator > 0, numerator / denominator, 0.0 + 0.0j)
 
     # 3. Inverse FFT back to time domain
+    eta_t = np.fft.ifft(eta_omega_est / dt).real
+
+    return eta_t, eta_omega_est, time
+
+def IFFT_WaveElev_SingleDof(F_exc_omega, K_exc_interp, omega_fft, dof=2):
+    """
+        Reconstructs the wave elevation time series eta(t) from frequency-domain
+        excitation forces F_exc(omega) and the excitation kernel K_exc(omega) using a specified single dof only.
+    
+        INPUTS:
+                  F_exc_omega: Two-sided complex excitation force spectrum, shape (N_time, 6) or (N_time,)
+                  K_exc_interp: Two-sided complex excitation FRF, shape (N_time, 6) or (N_time,)
+                  omega_fft: Two-sided FFT frequencies [rad/s], shape (N_time,)
+                  dof: (0=surge, 1=sway, 2=heave, 3=roll, 4=pitch, 5=yaw)
+        
+        OUTPUTS:
+                  eta_t: Reconstructed wave elevation time series [m], shape (N_time,)
+                  eta_omega_est: Estimated two-sided complex wave spectrum, shape (N_time,)
+                  time: Reconstructed time vector [s], shape (N_time,)
+        """
+
+    N_time = len(omega_fft)
+
+    # Recover dt and time vector
+    d_omega = np.abs(omega_fft[1] - omega_fft[0])
+    dt = 2 * np.pi / (N_time * d_omega)
+    time = np.arange(N_time) * dt
+
+    # Select surge (DOF 0)
+    F = F_exc_omega[:, dof]
+    K = K_exc_interp[:, dof]
+
+    # Direct frequency-domain division
+    eta_omega_est = np.divide(
+        F,
+        K,
+        out=np.zeros_like(F, dtype=complex),
+        where=np.abs(K) > 1e-12
+    )
+
+    # Inverse FFT
     eta_t = np.fft.ifft(eta_omega_est / dt).real
 
     return eta_t, eta_omega_est, time
@@ -220,45 +263,49 @@ plt.figure()
 plt.plot(t, K_exc_t[:, 0])
 plt.title('K_exc(t)')
 
-# # --- Load measurements from OpenFAST
-# filepath_OF = r'C:\Jonah\Uni\PhD\OESI\seastateEst\OpenFAST_cases\IEA-15_PlatformOnly_v5.0'
-# dfOut = FASTOutputFile(os.path.join(filepath_OF, 'main.out')).toDataFrame()
+# --- Load measurements from OpenFAST
+filepath_OF = r'C:\Jonah\Uni\PhD\OESI\seastateEst\OpenFAST_cases\IEA-15_PlatformOnly_v5.0'
+dfOut = FASTOutputFile(os.path.join(filepath_OF, 'main.out')).toDataFrame()
 
-# # Load your time series from the OpenFAST .out file
-# eta_t = dfOut['Wave1Elev_[m]'].to_numpy()  # Wave elevation time series
-# time = dfOut['Time_[s]'].to_numpy()
+# Load your time series from the OpenFAST .out file
+eta_t = dfOut['Wave1Elev_[m]'].to_numpy()  # Wave elevation time series
+time = dfOut['Time_[s]'].to_numpy()
 
-# eta_omega, omega_fft = complex_WaveElev(eta_t, time)
+eta_omega, omega_fft = complex_WaveElev(eta_t, time)
 
-# # Compute dt and run the frequency-domain multiplication + IFFT
-# dt = time[1] - time[0]
+# Compute dt and run the frequency-domain multiplication + IFFT
+dt = time[1] - time[0]
 
-# F_exc_t, F_exc_omega, K_exc_interp = IFFT_Exctn(K_exc, omega_Kernel, eta_omega, omega_fft, dt)
+# Compute F_exc_t from convolution of complex kernel and complex wave elevation and then do IFFT
+F_exc_t, F_exc_omega, K_exc_interp = IFFT_Exctn(K_exc, omega_Kernel, eta_omega, omega_fft, dt)
 
+F_heave_OF = dfOut['B1WvsF1zi_[N]'].to_numpy()
+diff_heave = F_exc_t[:, 2] - F_heave_OF
+plt.figure()
+plt.plot(time, diff_heave)
+plt.title('F_heave difference')
+plt.ylim([-0.3e6, 0.3e6])
+# plt.ylim([-1e3, 1e3])
 
-# F_heave_OF = dfOut['B1WvsF1zi_[N]'].to_numpy()
-# diff_heave = F_exc_t[:, 2] - F_heave_OF
-# plt.figure()
-# plt.plot(time, diff_heave)
-# plt.title('F_heave difference')
-# plt.ylim([-0.3e6, 0.3e6])
-# # plt.ylim([-1e3, 1e3])
+### Reversing the process and getting eta(t) from known Fexc and Kexc
 
-# ### Reversing the process and getting eta(t) from known Fexc and Kexc
-# # Fexc from OpenFAST
-# Fexc_channels = ['B1WvsF1xi_[N]', 'B1WvsF1yi_[N]', 'B1WvsF1zi_[N]', 'B1WvsM1xi_[N-m]', 'B1WvsM1yi_[N-m]', 'B1WvsM1zi_[N-m]']
-# Fexc_history = dfOut[Fexc_channels].values
-# # F_exc_omega = np.fft.fft(Fexc_history, axis=0) * dt
+# Fexc from OpenFAST
+Fexc_channels = ['B1WvsF1xi_[N]', 'B1WvsF1yi_[N]', 'B1WvsF1zi_[N]', 'B1WvsM1xi_[N-m]', 'B1WvsM1yi_[N-m]', 'B1WvsM1zi_[N-m]']
+Fexc_history = dfOut[Fexc_channels].values
+F_exc_omega = np.fft.fft(Fexc_history, axis=0) * dt
 # F_exc_omega = np.fft.fft(F_exc_t, axis=0) * dt
 
-# eta_t_reconstructed, eta_omega_est, t_reconstructed = IFFT_WaveElev(F_exc_omega, K_exc_interp, omega_fft)
+# eta_t_reconstructed, eta_omega_est, t_reconstructed = IFFT_WaveElev_SingleDof(F_exc_omega, K_exc_interp, omega_fft, dof=2)
+eta_t_reconstructed, eta_omega_est, t_reconstructed = IFFT_WaveElev(F_exc_omega, K_exc_interp, omega_fft)
 
-# plt.figure()
-# plt.plot(time, eta_t_reconstructed, label='eta_t_reconstructed')
-# plt.plot(time, eta_t, label='eta from OF')
-# plt.legend()
-# # plt.xlim([150, 250])
-# plt.ylim([-1, 1])
+plt.figure(figsize=(12, 5))
+plt.plot(time, eta_t_reconstructed, label='eta_t_reconstructed')
+plt.plot(time, eta_t, label='eta from OF')
+plt.legend()
+plt.xlabel('Time [s]')
+plt.ylabel('Wave elevation [m]')
+# plt.xlim([150, 250])
+plt.ylim([-1, 1])
 # ### --- Plots
 
 # # Define channel names, labels, and DOF indices for all 6 DOFs

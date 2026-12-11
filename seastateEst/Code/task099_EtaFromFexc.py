@@ -10,6 +10,7 @@ import os
 # OpenFAST toolbox
 from openfast_toolbox.io import FASTOutputFile # type: ignore
 from openfast_toolbox.io import FASTInputFile # type: ignore
+from openfast_toolbox.io import FASTLinearizationFile # type: ignore
 
 # Welib
 from welib.kalman import kalman
@@ -42,15 +43,13 @@ filepath_Ainf = r"C:\Jonah\Uni\PhD\OESI\seastateEst\OpenFAST_cases\IEA-15_Full\H
 A_inf = FRad.Ainf(filepath_Ainf, WtrDens=1025)
 A_inf = A_inf[np.ix_(active_dof, active_dof)]
 
-# --- Structure mass
-M, M_inv = linData.rigidBodyMass(r'C:\Jonah\Uni\PhD\OESI\seastateEst\OpenFAST_cases\IEA-15_PlatformOnly_v5.0\main_lin.1.lin')
+# --- Operating point
+filepath_lin = r'C:\Jonah\Uni\PhD\OESI\seastateEst\OpenFAST_cases\IEA-15_PlatformOnly_v5.0\main_lin.1.lin'
+lin = FASTLinearizationFile(filepath_lin)
+x_op = lin['x'][:n_dofs]
 
-# # --- Structure mass ALTERNATIVE
-# filepath_mass = r"C:\Jonah\Uni\PhD\OESI\seastateEst\OpenFAST_cases\IEA-15_Full_LINEAR_Falling\main.1.lin"
-# M_s, __ = linData.rigidBodyMass(filepath_mass)
-# M_s = M_s[np.ix_(active_dof, active_dof)]
-# # Total mass
-# M = M_s + A_inf
+# --- Structure mass
+M, M_inv = linData.rigidBodyMass(filepath_lin)
 
 # --- Stiffness (K) and damping (C)
 filepath_KC = r'C:\Jonah\Uni\PhD\OESI\seastateEst\OpenFAST_cases\IEA-15_PlatformOnly_v5.0'
@@ -105,9 +104,10 @@ velocity_history[3:6, :] = np.radians(velocity_history[3:6, :]) # Convert Roll, 
 accel_history = dfOut[accel_channels].values.T
 accel_history[3:6, :] = np.radians(accel_history[3:6, :])
 time = dfOut['Time_[s]'].to_numpy()
+eta_OF = dfOut['Wave1Elev_[m]'].to_numpy()
 
-# Extract only active DoF
-displacement_history_red = displacement_history[active_dof]
+# Extract only active DoF and subtract operating point for displacement
+displacement_history_red = displacement_history[active_dof] - x_op[:, None]
 velocity_history_red = velocity_history[active_dof]
 accel_history_red = accel_history[active_dof]
 
@@ -142,30 +142,28 @@ F_exc_t = (
 
 dt = time[1] - time[0]
 omega_fft = np.fft.fftfreq(len(time), d=dt) * 2 * np.pi         # This I verified
-# F_exc_omega = np.fft.fft(F_exc_t.T, axis=0) * dt
-F_exc_omega = np.fft.fft(Fexc_history.T, axis=0) * dt
+F_exc_omega = np.fft.fft(F_exc_t.T, axis=0) * dt
+# F_exc_omega = np.fft.fft(Fexc_history.T, axis=0) * dt
 
 
 filepath_WAMIT = r'C:\Jonah\Uni\PhD\OESI\seastateEst\OpenFAST_cases\IEA-15_PlatformOnly_v5.0\HydroData\marin_semi.3'
 K_exc, omega_Kernel = FExc.ExctnKrnl(filepath_WAMIT)
-_, _, K_exc_interp = FExc.IFFT_Exctn(K_exc, omega_Kernel, dfOut['Wave1Elev_[m]'].to_numpy(), omega_fft, dt)
+K_exc_interp = FExc.ExctnKrnl_interp(omega_fft, omega_Kernel, K_exc, zero_dc=False)
 K_exc_interp = K_exc_interp[:, active_dof]
 
 eta_t, eta_omega_est, _ = FExc.IFFT_WaveElev(F_exc_omega, K_exc_interp, omega_fft)
 
-plt.figure()
-plt.plot(time, F_exc_t[1, :])
-plt.title('F_exc calculated')
-
-plt.figure()
-plt.plot(time, eta_t)
+plt.figure(figsize=(10,5))
+plt.plot(time, eta_t, label='recreated eta')
+plt.plot(time, eta_OF, label='eta OF')
 plt.title('Recreated WaveElev')
+plt.xlabel('Time [s]')
+plt.ylabel('WaveElev [m]')
+plt.xlim([300, 350])
+plt.legend()
 # %%
 
 diff_Exc = F_exc_t - Fexc_history
-
-plt.figure()
-plt.plot(time, diff_Exc[0, :])
 
 # Compute F_bias
 F_bias_t = (
@@ -181,11 +179,29 @@ plt.figure()
 plt.plot(time, F_bias_t[1,:])
 plt.title('F_bias_t from OpenFAST')
 
-plt.figure()
+plt.figure(figsize=(12,5))
 plt.plot(time, Fexc_history[1,:], label='OF')
 plt.plot(time, F_exc_t[1, :], label='Calculated')
+plt.plot(time, diff_Exc[1, :], label='diff')
 plt.title('F_exc comparison OF and calculated')
 plt.xlabel('Time [s]')
 plt.ylabel('F_heave [N]')
+plt.legend()
+plt.xlim([800,1000])
+# %%
+
+# Read WAMIT radiation damping
+filepath_WAMIT1 = r'C:\Jonah\Uni\PhD\OESI\seastateEst\OpenFAST_cases\IEA-15_Full_OpenFASTv5.0\HydroData\IEA-15-240-RWT-UMaineSemi.1'
+A_wamit, B_wamit, omega_wamit, K_rad_omega = FRad.RdtnKrnl_WAMIT(
+    filepath_WAMIT1,
+    WtrDens=1025,
+    WAMITULEN=1
+)
+
+F_mem_fft, _, _ = FRad.radiation_memory_fft(velocity_history.T, dt, omega_wamit, K_rad_omega)
+
+plt.figure()
+plt.plot(time, F_mem_fft[:,4], label='FFT')
+plt.plot(time, Fmem_history[2,:], label='Convl Integral')
 plt.legend()
 # %%

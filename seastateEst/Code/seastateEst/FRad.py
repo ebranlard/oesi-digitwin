@@ -4,6 +4,7 @@ This library includes the functions associated with computing the radiation Forc
 import numpy as np
 import pandas as pd
 import matplotlib.pyplot as plt
+import os
 
 def Ainf(filepath, WtrDens):
     '''
@@ -98,7 +99,7 @@ def Conv_Rdtn(K_df, qdot_history, RdtnTMax):
     qdot_history:   Velocity time history. Numpy array of shape (6, Total_Sim_Steps)
     tmax:           Analysis time for wave radiation kernel calculations (sec)
     '''
-    #TODO there might be a factor 2 that has to multiplied to Fmem because K from HD.sum is missing it.
+    
     ### --- Initialize
     # Determine dt and make sure dt in K and qdot are identical
     t = K_df['t'].to_numpy(dtype=float) # TODO make sure dt in K and qdot match
@@ -132,6 +133,74 @@ def Conv_Rdtn(K_df, qdot_history, RdtnTMax):
 
     # Compute the total memory force:
     Fmem = dt * np.sum(Fmem_k, axis=1, keepdims=True)
+
+    return Fmem
+
+def radiation_memory_fft_time_kernel(qdot, K_df, RdtnTMax=None):
+    """
+    FFT-based causal linear convolution of platform velocity with
+    the time-domain radiation kernel from OpenFAST HD.sum.
+
+    INPUTS:
+    qdot : ndarray, shape (N, 6)
+        Platform velocities. Rotational velocities must be in rad/s.
+
+    K_df : DataFrame
+        Radiation kernel read from main.HD.sum.
+        Assumes columns 0 and 1 are n and t, followed by 36 kernel entries.
+
+    RdtnTMax : float or None
+        Maximum radiation-kernel duration [s].
+        If None, use the complete kernel.
+
+    OUTPUTS:
+    Fmem : ndarray, shape (N, 6)
+        Radiation memory force/moment.
+    """
+
+    qdot = np.asarray(qdot, dtype=float)
+
+    # Time-domain kernel
+    t = K_df["t"].to_numpy(dtype=float)
+    dt_K = t[1] - t[0]
+
+    M = len(t)
+    if RdtnTMax is not None:
+        M = min(M, int(round(RdtnTMax / dt_K)) + 1)
+
+    K = (
+        K_df.iloc[:M, 2:38]
+        .to_numpy(dtype=float)
+        .reshape(M, 6, 6)
+    )
+
+    N = qdot.shape[0]
+
+    # Check time-step consistency
+    if not np.isclose(dt, dt_K):
+        raise ValueError(
+            f"Velocity dt ({dt}) and kernel dt ({dt_K}) differ."
+        )
+
+    # Trapezoidal integration weights, matching Conv_Rdtn
+    K = K.copy()
+    K[0] *= 0.5
+    K[-1] *= 0.5
+
+    # FFT length for linear convolution
+    nfft = 1 << (N + M - 2).bit_length()
+
+    # FFT along time axis
+    Q_fft = np.fft.rfft(qdot, n=nfft, axis=0)
+    K_fft = np.fft.rfft(K, n=nfft, axis=0)
+
+    # Matrix multiplication at every frequency
+    F_fft = -dt_K * np.einsum(
+        "fij,fj->fi", K_fft, Q_fft
+    )
+
+    # Inverse FFT and retain original simulation duration
+    Fmem = np.fft.irfft(F_fft, n=nfft, axis=0)[:N]
 
     return Fmem
 
@@ -265,6 +334,8 @@ def RdtnKrnl_WAMIT(filepath, WtrDens=1025, WAMITULEN=1):
             )
 
     # Compute the complex radiation kernel
+    A_inf = Ainf(filepath, WtrDens=WtrDens)
+
     K_rad_omega = (
         B_wamit
         + 1j * omega_wamit[:, None, None]
@@ -315,6 +386,59 @@ def compute_K_rad_t(omega_wamit, B_wamit, dt=0.05, T_total=60.0):
 
     return K_rad_t, t
 
+def radiation_memory_fft(q_dot, dt, omega_wamit, K_rad_omega):
+    """
+    This function calculates the memory force using an FFT and K_rad_omega from WAMIT
+    TODO Currently the function seems to work but there is a bug in the K's from WAMIT: This can be seen in heave in particular!
+    
+    INPUTS:
+        qdot : ndarray, shape (N, 6)
+            Platform velocities. Rotational velocities must be in rad/s.
+    
+        dt : int
+            dt in qdot
+    
+        omega_wamit:    WAMIT angular frequencies [rad/s]
+
+        K_rad_omega:    Complex radiation kernel, shape (N_freq, 6, 6)
+    
+        OUTPUTS:
+        Fmem : ndarray, shape (N, 6)
+            Radiation memory force/moment.
+    """
+    # FFT frequencies (rad/s)
+    N = len(q_dot)
+    omega_fft = 2 * np.pi * np.fft.rfftfreq(N, dt)
+
+    # FFT of velocities
+    Q_dot = np.fft.rfft(q_dot, axis=0)
+
+    # Interpolate K_rad onto FFT frequency grid
+    K_fft = np.zeros((len(omega_fft), 6, 6), dtype=complex)
+
+    for i in range(6):
+        for j in range(6):
+            K_fft[:, i, j] = (
+                np.interp(omega_fft, omega_wamit, K_rad_omega[:, i, j].real)
+                + 1j * np.interp(
+                    omega_fft, omega_wamit, K_rad_omega[:, i, j].imag
+                )
+            )
+
+    # Frequencies outside WAMIT range set to zero
+    K_fft[omega_fft < omega_wamit[0]] = 0
+    K_fft[omega_fft > omega_wamit[-1]] = 0
+
+    # Memory force in frequency domain
+    F_mem_fft = -np.einsum('fij,fj->fi', K_fft, Q_dot)
+
+    # Inverse FFT
+    F_mem = np.fft.irfft(F_mem_fft, n=N, axis=0)
+
+    ## DEBUG
+    
+    return F_mem, omega_fft, F_mem_fft
+
 ########## -------- ###########
 
 # --- Testing the code
@@ -342,8 +466,6 @@ K = df['K(3,3)'].to_numpy(dtype=float)
 filepath_WAMIT1 = r'C:\Jonah\Uni\PhD\OESI\seastateEst\OpenFAST_cases\IEA-15_Full_OpenFASTv5.0\HydroData\IEA-15-240-RWT-UMaineSemi.1'
 # filepath_WAMIT1 = r'C:\Jonah\Uni\PhD\OESI\seastateEst\OpenFAST_cases\Parametric_study\5MW_OC3HywindSpar\HydroData\Spar.1'
 
-A_inf = Ainf(filepath_WAMIT1, WtrDens=1025)
-
 # Read WAMIT radiation damping
 A_wamit, B_wamit, omega_wamit, K_rad_omega = RdtnKrnl_WAMIT(
     filepath_WAMIT1,
@@ -359,6 +481,22 @@ K_rad_t, t = compute_K_rad_t(
     T_total=60
 )
 
+K = df['K(3,3)'].to_numpy(dtype=float)
+N = len(K)
+dt = 0.01
+
+omega_kernel_OF = 2*np.pi*np.fft.rfftfreq(N, dt)
+
+K_heave_fft = dt * np.fft.rfft(K)
+
+plt.plot(omega_kernel_OF, K_heave_fft.real, label='FFT K_rad(t)')
+plt.plot(omega_wamit, K_rad_omega[:, 2, 2].real, '--',
+         label='WAMIT K_rad(omega)')
+
+plt.xlim(0, 5)
+plt.legend()
+plt.grid()
+
 # Plot K_rad(1,1) from WAMIT and K_rad from OF
 plt.figure(figsize=(10, 5))
 plt.plot(t, K_rad_t[:, 2, 2], label='K WAMIT')
@@ -370,6 +508,36 @@ plt.legend()
 plt.grid()
 plt.tight_layout()
 plt.show()
+
+### Get F_rad through an FFT
+
+
+# Set the DOFs
+dof = {
+    "Surge": True,
+    "Sway": False,
+    "Heave": True,
+    "Roll": False,
+    "Pitch": True,
+    "Yaw": False,
+}
+active_dof = list(dof.values())
+n_dofs = sum(dof.values())
+
+# --- Load measurements from OpenFAST
+from openfast_toolbox.io import FASTOutputFile # type: ignore
+filepath_OF = r'C:\Jonah\Uni\PhD\OESI\seastateEst\OpenFAST_cases\IEA-15_PlatformOnly_v5.0'
+dfOut = FASTOutputFile(os.path.join(filepath_OF, 'main.out')).toDataFrame()
+time = dfOut['Time_[s]'].to_numpy()
+dt = time[1] - time[0]
+velocity_channels = ['PtfmTVxi_[m/s]', 'PtfmTVyi_[m/s]', 'PtfmTVzi_[m/s]', 'PtfmRVxi_[deg/s]', 'PtfmRVyi_[deg/s]', 'PtfmRVzi_[deg/s]']
+velocity_history = dfOut[velocity_channels].values
+velocity_history[3:6, :] = np.radians(velocity_history[3:6, :]) # Convert Roll, Pitch and Yaw velocities from deg/s to rad/s
+# velocity_history_red = velocity_history[active_dof]
+
+F_mem_fft, _, _ = radiation_memory_fft(velocity_history, dt, omega_wamit, K_rad_omega)
+plt.figure()
+plt.plot(time, F_mem_fft[:,0], label='FFT')
 
 ### Testing the convolution
 # qdot = np.array([
