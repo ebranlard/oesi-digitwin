@@ -19,5 +19,9 @@
 *.xlsx
 *.csv
 *.mat
+*.png
+
+# Ignore the VS agents folder
+seastateEst/Code/VS_Agent/
 
 __pycache__
